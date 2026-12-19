@@ -199,7 +199,7 @@ ${last && !last.expected && off ? flash(`${vm.name} stopped by itself ${ago(last
       <select name="cdrom">${isoOptions(isoList, vm.cdrom, { none: 'Empty (take the CD out)' })}</select>
       <button class="cl-btn" type="submit">${off ? 'Save' : 'Change CD now'}</button>
     </form>
-    ${admin ? '<p class="cl-small cl-muted">Add ISO files on <a href="/isos">CD images</a>.</p>' : ''}`}
+    ${admin ? '<p class="cl-small cl-muted">Add more ISO files on the <a href="/isos">CD images</a> page.</p>' : ''}`}
   </div>
 </div>
 
