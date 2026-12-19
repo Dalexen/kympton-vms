@@ -1,0 +1,85 @@
+# =============================================================================
+# Virtual Machines (codename Kympton) for ZimaOS / CasaOS: virtual machines
+# on your home server, with their screens in the browser.
+# The server's processor needs virtualization (VT-x / AMD-V) turned on in its
+# BIOS, so /dev/kvm exists.
+# In the dashboard: App Store › Custom install (the "+" button) › Import, paste
+# this file, Install. The app downloads QEMU, the noVNC viewer and its own
+# code the first time it starts.
+#   Machines and ISO files:  /DATA/VirtualMachines (machines/, isos/, import/)
+#   Its settings:            /DATA/AppData/kympton/data
+# Its pages: http://vms.local:8095 or http://<server>:8095
+# =============================================================================
+name: kympton
+services:
+  kympton:
+    container_name: kympton-vms
+    image: node:22-alpine
+    working_dir: /app
+    restart: unless-stopped
+    # The host's network: forwarded ports reach the machines directly.
+    network_mode: host
+    # Machines get this long to shut themselves down when the app stops.
+    stop_grace_period: 2m
+    devices:
+      - /dev/kvm
+    # Install QEMU (once per container), install (or update) the app code from
+    # the GitHub release and the noVNC viewer, then start it.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        command -v qemu-system-x86_64 >/dev/null || apk add --no-cache qemu-system-x86_64 qemu-img qemu-hw-display-virtio-vga
+        # The version to install. Written out in full on each line below, because ZimaOS
+        # expands "$" variables in this command a second time, which would blank them.
+        if [ "$$(cat /app/VERSION 2>/dev/null)" != "1.0.0" ]; then
+          echo "Installing Virtual Machines 1.0.0"
+          rm -rf /tmp/km /tmp/nv && mkdir -p /tmp/km /tmp/nv
+          wget -qO- "https://github.com/Dalexen/kympton-vms/archive/refs/tags/v1.0.0.tar.gz" | tar xz -C /tmp/km
+          wget -qO- "https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz" | tar xz -C /tmp/nv
+          rm -rf /app/* && cp -r /tmp/km/*/app/. /app/
+          mkdir -p /app/public/novnc && cp -r /tmp/nv/noVNC-1.7.0/core /tmp/nv/noVNC-1.7.0/vendor /tmp/nv/noVNC-1.7.0/LICENSE.txt /app/public/novnc/
+          echo "1.0.0" > /app/VERSION
+        fi
+        exec node server.js
+    environment:
+      TZ: UTC
+      # Sign in with home accounts: Accounts first, then WebMail (both optional).
+      ACCOUNTS_URL: ""
+      WEBMAIL_URL: ""
+      # More ISO folders for CD drives (read-only), "Label=/path,…": NetBoot's images below.
+      ISO_FOLDERS: NetBoot=/netboot
+    volumes:
+      - type: bind
+        source: /DATA/AppData/kympton/app
+        target: /app
+      - type: bind
+        source: /DATA/AppData/kympton/data
+        target: /data
+      - type: bind
+        source: /DATA/VirtualMachines
+        target: /vms
+      # NetBoot's ISO files, if you use NetBoot (remove these lines if not).
+      - type: bind
+        source: /DATA/NetBoot/isos
+        target: /netboot
+        read_only: true
+
+x-casaos:
+  architectures:
+    - amd64
+  main: kympton
+  author: Kympton Virtual Machines contributors
+  developer: Kympton Virtual Machines contributors
+  category: Utilities
+  title:
+    en_us: Virtual Machines
+  tagline:
+    en_us: Virtual machines with their screens in the browser
+  description:
+    en_us: Run virtual machines on your home server, from Windows 2000 to current Linux, with hardware to match each system, and use their screens right in the browser. CD images, import from other VM apps, and sign-in with your home accounts.
+  icon: https://raw.githubusercontent.com/Dalexen/kympton-vms/main/app/public/icon.svg
+  scheme: http
+  port_map: "8095"
+  index: /

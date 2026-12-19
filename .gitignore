@@ -1,0 +1,10 @@
+# Settings, sign-ins, machines and ISO files never belong in the repository.
+data/
+vms/
+*.env
+.env
+# The noVNC viewer is downloaded at install.
+app/public/novnc/
+# Editor and OS clutter.
+.DS_Store
+node_modules/

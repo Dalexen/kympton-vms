@@ -1,0 +1,26 @@
+# =============================================================================
+# Virtual Machines (codename Kympton) with Docker Compose.
+#   docker compose up -d      then open http://<this server>:8095
+# The server's processor needs virtualization (VT-x / AMD-V) turned on in its
+# BIOS, so /dev/kvm exists.
+# =============================================================================
+services:
+  kympton:
+    build: .
+    container_name: kympton-vms
+    restart: unless-stopped
+    # The host's network: forwarded ports reach the machines directly.
+    network_mode: host
+    # Machines get this long to shut themselves down when the app stops.
+    stop_grace_period: 2m
+    devices:
+      - /dev/kvm
+    environment:
+      TZ: UTC
+      # Sign in with home accounts: Accounts first, then WebMail (both optional).
+      ACCOUNTS_URL: ""
+      WEBMAIL_URL: ""
+    volumes:
+      - ./data:/data
+      # Machines (machines/<name>/disk.qcow2), ISO files (isos/) and disks to import (import/).
+      - ./vms:/vms

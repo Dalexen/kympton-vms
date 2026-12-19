@@ -1,0 +1,71 @@
+/* ===========================================================================
+   style.css — Virtual Machines' own additions (codename Kympton) to the
+   shared Classic Live theme (classic.css). Names start with "km-".
+   =========================================================================== */
+
+.km-inline { display: inline; margin: 0; }
+.km-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.km-h1 { margin: 0; font-size: 18px; color: #1d4f8c; font-weight: normal; display: flex; align-items: center; gap: 8px; }
+.km-h3 { margin: 14px 0 6px; font-size: 13px; color: #1d4f8c; }
+.km-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.km-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0; }
+.km-row .cl-field { margin: 0; }
+.km-num { width: 90px; }
+.km-wide { flex: 1 1 320px; min-width: 200px; }
+.km-mid { width: 200px; }
+.km-check { display: block; margin: 6px 0; }
+.km-grow { width: 100%; }
+.km-bad { color: #b3261e; }
+.km-warn { color: #9b5c00; }
+
+/* State pills: green running, blue busy, grey off, red failed. */
+.km-pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 9px; border: 1px solid #b8c4d2; background: #eef2f6; color: #4a5a6e; vertical-align: middle; }
+.km-pill.ok { background: #e7f5e2; border-color: #9fd08e; color: #2f6b2f; }
+.km-pill.busy { background: #e6f0fb; border-color: #9dc0e8; color: #1d5f9c; }
+.km-pill.bad { background: #fdecea; border-color: #eba9a3; color: #a3222d; }
+
+/* Machine cards: the screen on the left, the rest on the right. */
+.km-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 12px; }
+.km-card { display: flex; gap: 12px; padding: 10px; margin: 0; }
+.km-card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 2px; }
+.km-card-body { flex: 1; min-width: 0; }
+.km-thumb { flex: none; width: 176px; height: 132px; background: #0c1a2a; border: 1px solid #5f7189; border-radius: 3px; display: flex; align-items: center; justify-content: center; overflow: hidden; box-shadow: inset 0 0 12px rgba(0,0,0,.5); }
+.km-thumb img { width: 100%; height: 100%; object-fit: contain; image-rendering: auto; }
+.km-thumb.off { background: linear-gradient(#e9eef4, #d5dde8); box-shadow: none; }
+.km-thumb-off svg { width: 48px; height: 48px; opacity: .55; }
+@media (max-width: 640px) { .km-cards { grid-template-columns: 1fr; } .km-card { flex-direction: column; } .km-thumb { width: 100%; height: 180px; } }
+
+/* The New page's kinds of machine. */
+.km-fieldset { border: 1px solid #d0dbe8; border-radius: 4px; padding: 6px 10px 8px; margin: 10px 0; }
+.km-fieldset legend { color: #1d4f8c; padding: 0 4px; }
+.km-preset { display: flex; gap: 8px; align-items: flex-start; padding: 5px 4px; border-radius: 3px; cursor: pointer; }
+.km-preset:hover { background: #f1f6fc; }
+.km-preset input { margin-top: 3px; }
+
+/* Settings: the hardware in two columns. */
+.km-hw { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 18px; }
+.km-facts { border-collapse: collapse; }
+.km-facts th { text-align: left; font-weight: normal; color: #5b6b80; padding: 2px 14px 2px 0; vertical-align: top; white-space: nowrap; }
+.km-facts td { padding: 2px 0; }
+.km-log pre { max-height: 260px; overflow: auto; background: #f5f8fb; border: 1px solid #d5dde8; padding: 6px; font-size: 11px; white-space: pre-wrap; }
+.km-ports { max-width: 520px; }
+
+/* Progress bars. */
+.km-bar { height: 8px; background: #dde5ee; border-radius: 4px; overflow: hidden; margin: 5px 0 3px; border: 1px solid #c8d3e0; max-width: 320px; }
+.km-bar span { display: block; height: 100%; width: 0; background: linear-gradient(#7cb8ef, #2f7fd0); transition: width .4s; }
+.km-bar.big { height: 14px; max-width: 520px; }
+
+/* The screen page: a toolbar and the machine's screen filling the rest. */
+.km-screen-body { background: #1b2430; overflow: hidden; }
+.km-screen-page { display: flex; flex-direction: column; height: 100vh; }
+.km-toolbar { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; flex-wrap: wrap;
+  background: linear-gradient(#fbfdff, #dbe7f5); border-bottom: 1px solid #9fb6d3; }
+.km-tb-brand { display: flex; align-items: center; gap: 6px; color: #1d4f8c; text-decoration: none; font-size: 13px; }
+.km-tb-brand svg { width: 22px; height: 22px; }
+.km-tb-status { font-size: 11px; color: #4a5a6e; padding: 1px 8px; border-radius: 9px; background: #eef2f6; border: 1px solid #c8d3e0; }
+.km-tb-status.ok { background: #e7f5e2; border-color: #9fd08e; color: #2f6b2f; }
+.km-tb-status.bad { background: #fdecea; border-color: #eba9a3; color: #a3222d; }
+.km-tb-space { flex: 1; }
+.km-screen { flex: 1; min-height: 0; position: relative; background: #000; }
+.km-screen-off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #c8d3e0; }
+.km-screen-off svg { width: 64px; height: 64px; opacity: .6; }
