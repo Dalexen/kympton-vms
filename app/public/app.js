@@ -6,6 +6,7 @@
      • A machine's page: follows an import, a start or a shutdown.
      • New page: choosing a kind fills in its memory, cores and disk size.
      • CD images: uploads an ISO with a progress bar.
+     • Import: uploads a machine's disk with a progress bar.
    "Are you sure?" questions come from dialog.js (forms with data-confirm).
    =========================================================================== */
 (function () {
@@ -74,6 +75,42 @@
         btn.disabled = false;
       };
       xhr.onerror = () => { status.textContent = 'The upload stopped: the connection was lost.'; btn.disabled = false; };
+      xhr.send(f);
+    });
+  }
+  // ---- Import: upload a machine's disk ----
+  const upFile = document.getElementById('up-file');
+  const upGo = document.getElementById('up-go');
+  if (upFile && upGo) {
+    const bar = document.getElementById('up-progress');
+    const status = document.getElementById('up-status');
+    const csrf = document.querySelector('[data-csrf]').dataset.csrf;
+    upGo.addEventListener('click', () => {
+      const f = upFile.files[0];
+      if (!f) { status.textContent = 'Choose a disk file first.'; return; }
+      upGo.disabled = true;
+      bar.hidden = false;
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/upload');
+      xhr.setRequestHeader('X-CSRF', csrf);
+      xhr.setRequestHeader('X-Filename', encodeURIComponent(f.name));
+      xhr.setRequestHeader('X-Name', encodeURIComponent(document.getElementById('up-name').value || ''));
+      xhr.setRequestHeader('X-Preset', document.getElementById('up-preset').value);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        const pct = Math.floor((e.loaded / e.total) * 100);
+        bar.firstElementChild.style.width = pct + '%';
+        status.textContent = pct < 100 ? `Uploading ${f.name}: ${pct}%` : 'Uploaded. Unpacking and checking it\u2026';
+      };
+      xhr.onload = () => {
+        let r = {};
+        try { r = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+        if (xhr.status === 200 && r.ok) { location.href = r.url; return; }
+        status.textContent = r.error || `The upload failed (${xhr.status}).`;
+        upGo.disabled = false;
+      };
+      xhr.onerror = () => { status.textContent = 'The upload stopped: the connection was lost.'; upGo.disabled = false; };
       xhr.send(f);
     });
   }

@@ -45,6 +45,17 @@ remote desktop app.
 - Plain Node.js with no npm packages, plus QEMU and the noVNC viewer; every
   line is commented.
 
+
+## What's new in 1.1.0
+
+- **Updates itself**: an Updates page for administrators checks GitHub for new releases, installs one with a click, and can install them by itself at night (3–5 a.m.).
+- **Remember this computer**: a box on the sign-in page keeps you signed in on that device for 30 days.
+- **Freeform scaling** (the default): the screen fills the window at any size; also Fit and Actual size, and a pop-out window.
+- **Who can use it**: give a machine to particular people, not just administrators.
+- **Clone** a machine, **download** its disk, and **upload** a machine (.qcow2, .vmdk, .vdi, .vhd(x), .img, .ova) from your computer.
+- **Idle shutdown**: a machine nobody has used for 25 minutes shuts down (a warning with "Keep it on" comes first); choose another time or never, per machine.
+- **Network boot**: start a machine from the NetBoot app's menu.
+
 ## What you need
 
 - A server with an Intel or AMD processor whose virtualization (VT-x or

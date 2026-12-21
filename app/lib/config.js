@@ -35,6 +35,12 @@ module.exports = {
   ALLOW_PUBLIC: env('ALLOW_PUBLIC', 'false') === 'true',   // false: only home-network and VPN addresses may connect
   WEBMAIL_URL: env('WEBMAIL_URL', ''),                     // sign in with WebMail accounts (if no Accounts)
   ACCOUNTS_URL: env('ACCOUNTS_URL', ''),                   // sign in with home accounts (checked before WEBMAIL_URL)
+  // Starting machines from the network: the NetBoot app's address (its menu is
+  // <address>/boot.ipxe). Empty: NetBoot on this same server, port 8086.
+  NETBOOT_URL: env('NETBOOT_URL', ''),
+  // Machines shut down by themselves after this many minutes without anyone
+  // using their keyboard or mouse (each machine can change it; 0 = never).
+  IDLE_MINUTES: Number(env('IDLE_MINUTES', '25')),
 };
 // The import folder: IMPORT_DIR, or "import" in the machines' folder.
 module.exports.IMPORT_DIR = env('IMPORT_DIR', require('path').join(module.exports.VM_DIR, 'import'));

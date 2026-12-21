@@ -19,7 +19,7 @@ const config = require('./config');
 const presets = require('./presets');
 
 const MACHINES = path.join(config.VM_DIR, 'machines');
-const procs = new Map();   // id → { child, qmp, state, startedAt, log, stopRequested, shotAt }
+const procs = new Map();   // id → { child, qmp, state, startedAt, log, stopRequested, shotAt, lastInput, idleStop }
 const lastExit = new Map(); // id → { at, code, signal, message, expected }
 
 // Where a machine's files are.
@@ -31,7 +31,19 @@ function paths(id) {
     qmp: path.join(config.RUN_DIR, `${id}.qmp`),
     vnc: path.join(config.RUN_DIR, `${id}.vnc`),
     shot: path.join(config.RUN_DIR, `${id}.png`),
+    tftp: path.join(config.RUN_DIR, `${id}-tftp`),     // the network-boot script (lib below)
   };
+}
+
+// NetBoot's address: NETBOOT_URL, or port 8086 on this server's own network address.
+function netbootUrl() {
+  if (config.NETBOOT_URL) return config.NETBOOT_URL.replace(/\/+$/, '');
+  const os = require('os');
+  // Home networks first (192.168.…), not Docker's own (172.16–31.…) or VPN ones (100.…).
+  const all = Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal)
+    .map((a) => a.address).filter((ip) => !/^(172\.(1[6-9]|2\d|3[01])\.|100\.)/.test(ip));
+  const ip = all.find((x) => x.startsWith('192.168.')) || all[0];
+  return ip ? `http://${ip}:8086` : 'http://10.0.2.2:8086';   // 10.0.2.2: the server itself, as the machine sees it
 }
 
 // True if this server can run machines at full speed (KVM).
@@ -69,8 +81,9 @@ function args(vm, isoPath) {
   } else a.push('-drive', `${disk},if=ide,index=0,media=disk`);   // IDE (on Q35 its IDE is SATA)
   // The CD drive: always there, so a CD can go in or out while the machine runs.
   a.push('-drive', `if=ide,index=2,media=cdrom,id=cd0${isoPath ? `,file=${q(isoPath)},format=raw` : ''}`);
-  // Start from the disk, or the CD if the disk can't start (or the CD first).
-  a.push('-boot', `order=${vm.boot === 'cdrom' ? 'dc' : 'cd'},menu=on,splash-time=2500`);
+  // Start from the disk, or the CD if the disk can't start (or the CD first, or the network first).
+  const order = vm.boot === 'cdrom' ? 'dc' : vm.boot === 'network' && vm.nic && vm.nic !== 'none' ? 'ncd' : 'cd';
+  a.push('-boot', `order=${order},menu=on,splash-time=2500`);
 
   // Graphics, network, mouse, clock.
   a.push('-vga', ['cirrus', 'std', 'vmware', 'virtio'].includes(vm.vga) ? vm.vga : 'std');
@@ -78,7 +91,10 @@ function args(vm, isoPath) {
   else {
     const fwd = (vm.ports || []).map((x) => `,hostfwd=${x.proto === 'udp' ? 'udp' : 'tcp'}::${Number(x.host)}-:${Number(x.guest)}`).join('');
     const model = vm.nic === 'virtio' ? 'virtio-net-pci' : vm.nic;
-    a.push('-netdev', `user,id=net0${fwd}`, '-device', `${model},netdev=net0,mac=${vm.mac}`);
+    // Network boot: the card's own boot program (iPXE) gets an address from QEMU and
+    // loads netboot.ipxe from QEMU's small TFTP server, which chains to NetBoot's menu.
+    const tftp = vm.boot === 'network' ? `,tftp=${q(p.tftp)},bootfile=netboot.ipxe` : '';
+    a.push('-netdev', `user,id=net0${fwd}${tftp}`, '-device', `${model},netdev=net0,mac=${vm.mac}`);
   }
   const usb = { 'ohci-tablet': 'pci-ohci', 'uhci-tablet': 'piix3-usb-uhci', 'xhci-tablet': 'qemu-xhci' }[vm.usb];
   if (usb) a.push('-device', `${usb},id=usb0`, '-device', 'usb-tablet,bus=usb0.0');
@@ -172,9 +188,15 @@ async function start(vm, { isoPath = '', onStop } = {}) {
   if (!fs.existsSync(p.disk)) throw new Error(`${vm.name}'s disk is missing (${p.disk}).`);
   fs.mkdirSync(config.RUN_DIR, { recursive: true });
   for (const f of [p.qmp, p.vnc, p.shot]) fs.rmSync(f, { force: true });
+  if (vm.boot === 'network') {
+    if (!vm.nic || vm.nic === 'none') throw new Error(`${vm.name} has no network card, so it can't start from the network. Choose a card in its settings.`);
+    fs.mkdirSync(p.tftp, { recursive: true });
+    // "|| exit": if NetBoot doesn't answer, go on to the CD and the disk.
+    fs.writeFileSync(path.join(p.tftp, 'netboot.ipxe'), `#!ipxe\ndhcp\nchain ${netbootUrl()}/boot.ipxe || exit\n`);
+  }
   const argv = args(vm, isoPath);
   const child = spawn(config.QEMU, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
-  const rec = { child, qmp: null, state: 'starting', startedAt: new Date().toISOString(), log: [], stopRequested: 0, shotAt: 0 };
+  const rec = { child, qmp: null, state: 'starting', startedAt: new Date().toISOString(), log: [], stopRequested: 0, shotAt: 0, lastInput: Date.now(), idleStop: 0 };
   procs.set(vm.id, rec);
   const addLog = (d) => {
     for (const line of String(d).split('\n').map((x) => x.trim()).filter(Boolean)) rec.log.push(line.slice(0, 400));
@@ -207,6 +229,12 @@ async function start(vm, { isoPath = '', onStop } = {}) {
   try { await rec.qmp.connect(); } catch (e) { child.kill('SIGKILL'); throw new Error(`Couldn't control the machine: ${e.message}`); }
   if (rec.state === 'starting') rec.state = 'running';
   return rec;
+}
+
+// Someone used the keyboard or mouse (or started it): it isn't idle.
+function touch(id) {
+  const rec = procs.get(id);
+  if (rec) { rec.lastInput = Date.now(); rec.idleStop = 0; }
 }
 
 // Ask the operating system to shut down (like pressing the power button once).
@@ -328,6 +356,9 @@ function convertDisk(src, id, onProgress) {
     });
   });
 }
+// Copy a machine's disk for a clone (the machine must be off), the same way.
+const copyDisk = (fromId, toId, onProgress) => convertDisk(paths(fromId).disk, toId, onProgress);
+
 // Delete a machine's folder (disk included).
 function removeFiles(id) {
   const p = paths(id);
@@ -340,8 +371,8 @@ let version = '';
 execFile(config.QEMU, ['--version'], { timeout: 10000 }, (e, out) => { if (!e) version = String(out).split('\n')[0].replace(/^QEMU emulator version\s*/i, 'QEMU ').trim(); });
 
 module.exports = {
-  MACHINES, paths, hasKvm, newMac, args, state, isRunning, logOf, lastExit,
-  start, shutdown, forceOff, reset, ctrlAltDel, changeCd, screenshot, stopAll,
-  createDisk, growDisk, diskInfo, convertDisk, removeFiles,
+  MACHINES, paths, hasKvm, newMac, args, state, isRunning, logOf, lastExit, netbootUrl,
+  start, shutdown, forceOff, reset, ctrlAltDel, changeCd, screenshot, stopAll, touch,
+  createDisk, growDisk, diskInfo, convertDisk, copyDisk, removeFiles,
   version: () => version, procs, presets,
 };

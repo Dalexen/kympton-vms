@@ -28,8 +28,10 @@ function refuse(socket, status, text) {
 }
 
 // Turn the browser's upgrade request into a WebSocket and connect it to the
-// VNC socket at `sockPath`. onClose() is called when either side closes.
-function bridge(req, socket, head, sockPath, onClose) {
+// VNC socket at `sockPath`. onClose() is called when either side closes;
+// onInput() when the person uses the keyboard or mouse (VNC messages 4 and 5,
+// clipboard 6, and QEMU's own key message 255), for the idle shutdown.
+function bridge(req, socket, head, sockPath, onClose, onInput) {
   const key = String(req.headers['sec-websocket-key'] || '');
   if (String(req.headers.upgrade || '').toLowerCase() !== 'websocket' || !/^[A-Za-z0-9+/=]{16,40}$/.test(key)) return refuse(socket, 400, 'Bad Request');
   const offered = String(req.headers['sec-websocket-protocol'] || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -75,6 +77,7 @@ function bridge(req, socket, head, sockPath, onClose) {
         if (op === 0x8) return close();                           // close
         if (op === 0x9) { socket.write(frame(data, 0xA)); continue; }   // ping → pong
         if (op === 0xA) continue;                                 // pong
+        if (onInput && data.length && (data[0] === 4 || data[0] === 5 || data[0] === 6 || data[0] === 255)) onInput();
         if (data.length && !vnc.write(data)) socket.pause();      // data (and continuations)
       }
     });

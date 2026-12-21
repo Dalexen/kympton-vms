@@ -9,10 +9,13 @@
 //       diskSize,               // GB (the disk grows into it as it fills)
 //       machine, cpu, disk, vga, nic, usb, rtc,   // hardware, from the preset (changeable)
 //       cdrom,                  // the ISO in its CD drive: "<folder id>:<file>" or ""
-//       boot,                   // "disk" (CD if the disk can't start) or "cdrom" (CD first)
+//       boot,                   // "disk" (CD if the disk can't start), "cdrom" (CD first) or "network" (NetBoot first)
 //       mac,                    // its network card's address, kept forever
 //       ports: [{ host, guest, proto }],   // forwarded from this server to the machine
 //       shared,                 // true: everyone who may use the app can use it, not only admins
+//       users: ["noah"],        // people (user names) who may use it, besides administrators
+//       idleMinutes,            // shut down after this long without keyboard or mouse; 0 = never
+//                               // (not set: IDLE_MINUTES, or never for machines that start with the server)
 //       autostart,              // start with the app
 //       notes, createdAt,
 //       importing: { from, pct, error } }  // while its disk is being imported

@@ -33,14 +33,16 @@ services:
         command -v qemu-system-x86_64 >/dev/null || apk add --no-cache qemu-system-x86_64 qemu-img qemu-hw-display-virtio-vga
         # The version to install. Written out in full on each line below, because ZimaOS
         # expands "$" variables in this command a second time, which would blank them.
-        if [ "$$(cat /app/VERSION 2>/dev/null)" != "1.0.0" ]; then
-          echo "Installing Virtual Machines 1.0.0"
+        # Installed when the app has no version or an older one: a newer release
+        # installed from the app's Updates page is kept.
+        if [ ! -s /app/VERSION ] || node -e 'const c=require("fs").readFileSync("/app/VERSION","utf8").trim().split(/[.-]/).map(Number),w=[1,1,0];for(let i=0;i<3;i++){if((c[i]||0)!==w[i])process.exit((c[i]||0)<w[i]?0:1)}process.exit(1)'; then
+          echo "Installing Virtual Machines 1.1.0"
           rm -rf /tmp/km /tmp/nv && mkdir -p /tmp/km /tmp/nv
-          wget -qO- "https://github.com/Dalexen/kympton-vms/archive/refs/tags/v1.0.0.tar.gz" | tar xz -C /tmp/km
+          wget -qO- "https://github.com/Dalexen/kympton-vms/archive/refs/tags/v1.1.0.tar.gz" | tar xz -C /tmp/km
           wget -qO- "https://github.com/novnc/noVNC/archive/refs/tags/v1.7.0.tar.gz" | tar xz -C /tmp/nv
           rm -rf /app/* && cp -r /tmp/km/*/app/. /app/
           mkdir -p /app/public/novnc && cp -r /tmp/nv/noVNC-1.7.0/core /tmp/nv/noVNC-1.7.0/vendor /tmp/nv/noVNC-1.7.0/LICENSE.txt /app/public/novnc/
-          echo "1.0.0" > /app/VERSION
+          echo "1.1.0" > /app/VERSION
         fi
         exec node server.js
     environment:

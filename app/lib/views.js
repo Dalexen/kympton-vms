@@ -161,12 +161,17 @@ function newPage({ csrf, isoList, form = {}, error = '', free }) {
     <p class="cl-small cl-muted">The disk only takes the space it uses (${esc(fmtSize(free))} free on the server now).</p>
     <label class="cl-field"><span>CD to install from:</span><select name="cdrom">${isoOptions(isoList, form.cdrom || '')}</select></label>
     <p class="cl-small cl-muted">No ISO here yet? Add one on <a href="/isos">CD images</a> first.</p>
+    <label class="km-check"><input type="checkbox" name="boot" value="network"${form.boot === 'network' ? ' checked' : ''}> Start it from the network (the NetBoot app's menu) instead of a CD</label>
     <label class="km-check"><input type="checkbox" name="start" value="1" checked> Start it now and open its screen</label>
     <label class="km-check"><input type="checkbox" name="shared" value="1"${form.shared ? ' checked' : ''}> Everyone who may use ${esc(BRAND)} can use it (not only administrators)</label>
+    <p class="cl-small cl-muted">It shuts down by itself after ${esc(config.IDLE_MINUTES)} minutes without anyone using it; change that in its settings.</p>
     <p><button class="cl-btn cl-btn-primary" type="submit">Make the machine</button></p>
   </div>
 </form>`, { csrf, admin: true });
 }
+
+// Idle shutdown choices (minutes; 0 = never).
+const IDLE_CHOICES = { 0: 'Never (keep it on)', 10: 'After 10 minutes', 15: 'After 15 minutes', 25: 'After 25 minutes', 30: 'After 30 minutes', 45: 'After 45 minutes', 60: 'After an hour', 120: 'After 2 hours', 240: 'After 4 hours' };
 
 // ---------------------------------------------------------------------------
 // One machine: what it is, its CD, its settings.
@@ -175,7 +180,13 @@ function select(name, choices, value, disabled) {
   return `<select name="${name}"${disabled ? ' disabled' : ''}>${Object.entries(choices).map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 }
 
-function machinePage({ csrf, admin, vm, state, isoList, cdName, disk, log, last, kvm, flashMsg, flashKind }) {
+function machinePage({ csrf, admin, vm, state, isoList, cdName, disk, log, last, kvm, flashMsg, flashKind, people = null, idle = 0, idleLeft = null, netboot = '' }) {
+  const idleChoices = { ...IDLE_CHOICES };
+  if (!idleChoices[idle]) idleChoices[idle] = `After ${idle} minutes`;
+  const users = vm.users || [];
+  const whoCan = people
+    ? (people.length ? people.map((u) => `<label class="km-check"><input type="checkbox" name="user_${esc(u.username)}" value="1"${users.includes(u.username) ? ' checked' : ''}> ${esc(u.displayName)} <span class="cl-small cl-muted">${esc(u.username)}</span></label>`).join('') : '<p class="cl-small cl-muted">Nobody else may use this app yet (choose who in Accounts).</p>')
+    : `<label class="cl-field"><span>User names:</span><input name="users" value="${esc(users.join(', '))}" placeholder="noah, sam" spellcheck="false" autocapitalize="none"></label>`;
   const s = stateOf(vm, state);
   const b = `/vms/${encodeURIComponent(vm.id)}`;
   const off = state === 'stopped';
@@ -190,6 +201,7 @@ function machinePage({ csrf, admin, vm, state, isoList, cdName, disk, log, last,
 ${vm.importing && !vm.importing.error ? `<div class="cl-box"><div class="cl-box-body"><p>Copying the disk from <span class="cl-code">${esc(vm.importing.from)}</span>&hellip; ${Math.floor(vm.importing.pct)}%</p><div class="km-bar big"><span style="width:${Math.floor(vm.importing.pct)}%"></span></div><p class="cl-small cl-muted">The original stays as it was. This page updates by itself.</p></div></div>` : ''}
 ${vm.importing && vm.importing.error ? flash(`The import failed: ${vm.importing.error}. Delete this machine and try again.`, 'error') : ''}
 ${last && !last.expected && off ? flash(`${vm.name} stopped by itself ${ago(last.at)}${last.message ? `: ${last.message}` : '.'}`, 'error') : ''}
+${idleLeft !== null && idleLeft < 300 ? `<div class="cl-note warn" role="status">Nobody has used ${esc(vm.name)} for a while: it shuts down in ${Math.max(1, Math.ceil(idleLeft / 60))} minute${idleLeft > 60 ? 's' : ''}. ${postButton(`/vms/${encodeURIComponent(vm.id)}/awake`, csrf, 'Keep it on', { cls: 'cl-btn-small' })}</div>` : ''}
 
 <div class="cl-box">
   <div class="cl-box-title">${icons.svg('disc')} CD drive</div>
@@ -208,9 +220,17 @@ ${admin ? `<form method="post" action="${b}/settings" class="cl-box" autocomplet
   <div class="cl-box-title">${icons.svg('settings')} Settings</div>
   <div class="cl-box-body">
     <label class="cl-field"><span>Name:</span><input name="name" value="${esc(vm.name)}" maxlength="60" required></label>
-    <label class="km-check"><input type="checkbox" name="shared" value="1"${vm.shared ? ' checked' : ''}> Everyone who may use ${esc(BRAND)} can use it (start it, use its screen, change its CD)</label>
+    <fieldset class="km-fieldset"><legend>Who can use it</legend>
+      <p class="cl-small cl-muted">Administrators always can. Using it means starting it, using its screen and changing its CD; only administrators change its settings.</p>
+      <label class="km-check"><input type="checkbox" name="shared" value="1"${vm.shared ? ' checked' : ''}> Everyone who may use ${esc(BRAND)}</label>
+      <p class="cl-small"><b>Or only these people:</b></p>
+      ${whoCan}
+    </fieldset>
     <label class="km-check"><input type="checkbox" name="autostart" value="1"${vm.autostart ? ' checked' : ''}> Start it when the server starts</label>
-    <label class="cl-field"><span>Start from:</span>${select('boot', { disk: 'The disk (the CD if the disk can\u2019t start)', cdrom: 'The CD first' }, vm.boot)}</label>
+    <label class="cl-field"><span>Shut it down when nobody uses it:</span>${select('idleMinutes', idleChoices, String(idle))}</label>
+    <p class="cl-small cl-muted">"Nobody uses it" means no keyboard or mouse in its screen. It gets the power button first (the system shuts down properly), then is switched off if it hasn't after 3 minutes. Machines that run servers for others should keep it on.</p>
+    <label class="cl-field"><span>Start from:</span>${select('boot', { disk: 'The disk (the CD if the disk can\u2019t start)', cdrom: 'The CD first', network: 'The network first (NetBoot), then the CD and disk' }, vm.boot)}</label>
+    ${vm.boot === 'network' ? `<p class="cl-small cl-muted">Network start uses NetBoot's menu at <span class="cl-code">${esc(netboot)}/boot.ipxe</span>.</p>` : ''}
     <label class="cl-field"><span>Notes:</span><input name="notes" value="${esc(vm.notes || '')}" maxlength="200"></label>
     <h3 class="km-h3">Hardware ${off ? '' : '<span class="cl-small cl-muted">(change it while the machine is off)</span>'}</h3>
     <div class="km-hw">
@@ -253,13 +273,27 @@ ${admin ? `<form method="post" action="${b}/settings" class="cl-box" autocomplet
       <tr><th>Has</th><td>${summary(vm)}</td></tr>
       <tr><th>Disk</th><td>${disk ? `${esc(fmtSize(disk.actual))} used of ${esc(fmtSize(disk.virtual))}` : 'Not made yet'} <span class="cl-small cl-muted">(${esc(config.VM_DIR)}/machines/${esc(vm.id)}/disk.qcow2)</span></td></tr>
       <tr><th>Network card</th><td>${esc(hw.nic[vm.nic] || vm.nic)}${vm.nic !== 'none' ? ` <span class="cl-code">${esc(vm.mac)}</span>` : ''}</td></tr>
-      <tr><th>Shared</th><td>${vm.shared ? 'With everyone who may use this app' : 'Administrators only'}</td></tr>
+      <tr><th>Who can use it</th><td>${vm.shared ? 'Everyone who may use this app' : (vm.users || []).length ? `Administrators, and ${esc((vm.users || []).join(', '))}` : 'Administrators only'}</td></tr>
+      <tr><th>Idle shutdown</th><td>${idle ? `After ${esc(idle)} minutes without anyone using it` : 'Never'}${idleLeft !== null ? ` <span class="cl-small cl-muted">(in ${Math.ceil(idleLeft / 60)} min unless someone uses it)</span>` : ''}</td></tr>
       <tr><th>Made</th><td>${esc(fmtTime(vm.createdAt))}${vm.notes ? ` &middot; ${esc(vm.notes)}` : ''}</td></tr>
       ${!kvm ? '<tr><th>Speed</th><td class="km-bad">Slow: no KVM on this server</td></tr>' : ''}
     </tbody></table>
     ${log && log.length ? `<details class="km-log"><summary>Messages from the emulator</summary><pre>${esc(log.join('\n'))}</pre></details>` : ''}
   </div>
 </div>
+
+${admin && !vm.importing ? `<div class="cl-box">
+  <div class="cl-box-title">${icons.svg('vm')} Clone or download</div>
+  <div class="cl-box-body">
+    ${off ? `<form method="post" action="${b}/clone" class="km-row" autocomplete="off">${hidden(csrf)}
+      <label class="cl-field"><span>Clone it as:</span><input name="name" value="${esc(vm.name)} (copy)" maxlength="60" required></label>
+      <button class="cl-btn" type="submit">Clone</button>
+    </form>
+    <p class="cl-small cl-muted">A clone has the same settings and a copy of the disk${disk ? ` (${esc(fmtSize(disk.actual))})` : ''}, with its own network card address. Forwarded ports aren't copied.</p>
+    <p><a class="cl-btn" href="${b}/disk.qcow2" download>${icons.svg('download')} Download its disk</a> <span class="cl-small cl-muted">A .qcow2 file${disk ? ` (${esc(fmtSize(disk.actual))})` : ''} for QEMU, UTM, Proxmox or another copy of this app (Import &rsaquo; Upload).</span></p>`
+    : '<p class="cl-muted">Shut the machine down to clone it or download its disk.</p>'}
+  </div>
+</div>` : ''}
 
 ${admin ? `<div class="cl-box">
   <div class="cl-box-title">${icons.svg('delete')} Delete</div>
@@ -286,12 +320,15 @@ function screenPage({ csrf, vm, state }) {
     <span class="km-tb-status" id="status">${on ? 'Connecting&hellip;' : 'Off'}</span>
     <span class="km-tb-space"></span>
     ${on ? `<button class="cl-btn" type="button" id="cad" title="Press Ctrl+Alt+Delete in the machine">Ctrl+Alt+Del</button>
-    <button class="cl-btn" type="button" id="fit" title="Fit the screen to the window, or show it at its real size">Real size</button>
+    <label class="km-scale" title="How the machine's screen fits this window">Scale:
+      <select id="scale"><option value="free">Freeform (fill the window)</option><option value="fit">Fit (keep its shape)</option><option value="real">Real size</option></select></label>
+    <button class="cl-btn" type="button" id="popout" title="Open the screen in its own window, which you can resize freely">Pop out</button>
     <button class="cl-btn" type="button" id="full" title="Fill the whole screen (Esc to leave)">Full screen</button>`
     : `<form method="post" action="${b}/start" class="km-inline">${hidden(csrf)}<input type="hidden" name="then" value="screen"><button class="cl-btn cl-btn-primary" type="submit">${icons.svg('power')} Start</button></form>`}
     <a class="cl-btn" href="${b}">${icons.svg('settings')} Machine</a>
     <a class="cl-btn" href="/">All machines</a>
   </div>
+  <div class="km-idle" id="idle" hidden role="status"><span id="idle-text"></span> <button class="cl-btn cl-btn-small" type="button" id="awake" data-url="${b}/awake">Keep it on</button></div>
   <div id="screen" class="km-screen" data-ws="${on ? `${b}/ws` : ''}" data-state-url="${b}/state.json">
     ${on ? '' : `<div class="km-screen-off">${icons.svg('vm')}<p>${esc(vm.name)} is off.</p></div>`}
   </div>
@@ -340,7 +377,7 @@ ${tr ? `<div class="cl-box"><div class="cl-box-title">Being added</div><table cl
 // ---------------------------------------------------------------------------
 // Import.
 // ---------------------------------------------------------------------------
-function importPage({ csrf, found, isoList, importing, flashMsg, flashKind }) {
+function importPage({ csrf, found, isoList, importing, free = 0, flashMsg, flashKind }) {
   const options = Object.entries(presets.PRESETS).map(([id, p]) => `<option value="${esc(id)}">${esc(p.label)}</option>`).join('');
   const rows = found.map((c) => {
     const guess = c.rel.split('/').slice(-2, -1)[0] || c.rel.replace(/\.[^.]+$/, '');
@@ -367,6 +404,23 @@ function importPage({ csrf, found, isoList, importing, flashMsg, flashKind }) {
     <li>Choose its kind below and press Import. The disk is copied into a new machine here; the original isn't changed.</li>
   </ol>
 </div></div>
+<div class="cl-box" data-csrf="${esc(csrf)}">
+  <div class="cl-box-title">${icons.svg('upload')} Upload a machine from this computer</div>
+  <div class="cl-box-body">
+    <p>A disk file from another VM app: .qcow2, .vmdk, .vdi, .vhd, .vhdx, .img or .raw, or a whole VirtualBox/VMware export (.ova).</p>
+    <div class="km-row">
+      <label class="cl-field"><span>Name:</span><input id="up-name" maxlength="60" placeholder="My machine"></label>
+      <label class="cl-field"><span>Kind:</span><select id="up-preset">${options}</select></label>
+    </div>
+    <div class="km-row">
+      <input type="file" id="up-file" accept=".qcow2,.vmdk,.vdi,.vhd,.vhdx,.img,.raw,.ova">
+      <button class="cl-btn cl-btn-primary" type="button" id="up-go">Upload and make the machine</button>
+    </div>
+    <div class="km-bar big" id="up-progress" hidden><span></span></div>
+    <p class="cl-small cl-muted" id="up-status">${esc(fmtSize(free))} free; the upload and the machine made from it need about twice the file's size until the upload is deleted (by itself, once copied).</p>
+  </div>
+</div>
+<h2 class="km-h3">From the import folder</h2>
 ${rows || '<div class="cl-box"><div class="cl-box-body"><p class="cl-muted">No disks in the import folder.</p></div></div>'}`, { csrf, admin: true });
 }
 
